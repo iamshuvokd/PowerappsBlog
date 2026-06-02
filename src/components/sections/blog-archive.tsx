@@ -59,7 +59,7 @@ export function BlogArchive({
             <p className="mt-3 text-muted-foreground leading-relaxed">{description}</p>
           </div>
 
-          <div className="relative flex items-center gap-2 h-12 px-4 rounded-xl bg-card border border-border/70 shadow-[var(--shadow-soft)]">
+          <div className="relative flex items-center gap-2 h-12 px-4 rounded-xl bg-card border border-border/70 shadow-(--shadow-soft)">
             <Search className="h-4 w-4 text-muted-foreground shrink-0" />
             <input
               value={query}
@@ -144,9 +144,9 @@ function ArticleCard({ article, index }: { article: Article; index: number }) {
     <Link
       to="/blog/$slug"
       params={{ slug: article.slug }}
-      className="group flex h-full flex-col overflow-hidden rounded-xl border border-border/70 bg-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[var(--shadow-elevated)]"
+      className="group flex h-full flex-col overflow-hidden rounded-xl border border-border/70 bg-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-(--shadow-elevated)"
     >
-      <Thumb seed={index} src={article.coverImage} alt={article.title} className="h-44" />
+      <Thumb seed={index} src={article.thumbnailImage ?? article.coverImage} alt={article.title} className="h-44" />
       <div className="flex flex-1 flex-col p-5">
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           {(article.tags && article.tags.length > 0 ? article.tags : [article.category])

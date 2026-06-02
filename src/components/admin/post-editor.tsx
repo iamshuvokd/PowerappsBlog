@@ -5,10 +5,11 @@ import {
   ArrowDown,
   ArrowUp,
   Code2,
+  Eye,
   Heading,
   Image as ImageIcon,
   List as ListIcon,
-  Plus,
+  Pencil,
   Quote,
   Send,
   Text,
@@ -31,6 +32,7 @@ import {
   type PostInput,
 } from "@/lib/admin-api";
 import type { ApiBlock, ApiPost } from "@/lib/api";
+import { PostContent } from "@/components/post-content";
 
 type BlockType = ApiBlock["type"];
 type EditorBlock = ApiBlock & { key: string };
@@ -70,9 +72,10 @@ function newBlock(type: BlockType): EditorBlock {
   }
 }
 
-const blockTypes: { type: BlockType; label: string; icon: typeof Text }[] = [
+const toolbarItems: { type: BlockType; label: string; icon: typeof Text; level?: number }[] = [
   { type: "paragraph", label: "Text", icon: Text },
-  { type: "heading", label: "Heading", icon: Heading },
+  { type: "heading", label: "H2", icon: Heading, level: 2 },
+  { type: "heading", label: "H3", icon: Heading, level: 3 },
   { type: "code", label: "Code", icon: Code2 },
   { type: "image", label: "Image", icon: ImageIcon },
   { type: "video", label: "Video", icon: Video },
@@ -92,6 +95,7 @@ export function PostEditor({ initial }: { initial?: ApiPost }) {
   const [slugEdited, setSlugEdited] = useState(Boolean(initial?.slug));
   const [excerpt, setExcerpt] = useState(initial?.excerpt ?? "");
   const [coverImage, setCoverImage] = useState(initial?.coverImage ?? "");
+  const [thumbnailImage, setThumbnailImage] = useState(initial?.thumbnailImage ?? "");
   const [tags, setTags] = useState<string[]>(initial?.tags.map((t) => t.name) ?? []);
   const [relatedSlugs, setRelatedSlugs] = useState<string[]>(initial?.relatedSlugs ?? []);
   const [relatedSearch, setRelatedSearch] = useState("");
@@ -104,10 +108,15 @@ export function PostEditor({ initial }: { initial?: ApiPost }) {
   const [saving, setSaving] = useState<null | "DRAFT" | "PUBLISHED">(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [mode, setMode] = useState<"edit" | "preview">("edit");
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [coverProgress, setCoverProgress] = useState(0);
   const [coverDragging, setCoverDragging] = useState(false);
+  const [thumbUploading, setThumbUploading] = useState(false);
+  const [thumbProgress, setThumbProgress] = useState(0);
+  const [thumbDragging, setThumbDragging] = useState(false);
+  const thumbRef = useRef<HTMLInputElement>(null);
   const [blockUploading, setBlockUploading] = useState<string | null>(null);
   const [blockProgress, setBlockProgress] = useState(0);
 
@@ -116,7 +125,14 @@ export function PostEditor({ initial }: { initial?: ApiPost }) {
   }, [title, slugEdited]);
 
   // ---- block ops ----
-  const addBlock = (type: BlockType) => setBlocks((prev) => [...prev, newBlock(type)]);
+  const addBlock = (type: BlockType, level?: number) =>
+    setBlocks((prev) => {
+      const block = newBlock(type);
+      if (level !== undefined && block.type === "heading") {
+        return [...prev, { ...block, level } as EditorBlock];
+      }
+      return [...prev, block];
+    });
   const removeBlock = (key: string) => setBlocks((prev) => prev.filter((b) => b.key !== key));
   const updateBlock = (key: string, patch: Record<string, unknown>) =>
     setBlocks((prev) => prev.map((b) => (b.key === key ? ({ ...b, ...patch } as EditorBlock) : b)));
@@ -197,6 +213,21 @@ export function PostEditor({ initial }: { initial?: ApiPost }) {
     }
   };
 
+  // ---- thumbnail upload ----
+  const onPickThumbnail = async (file: File) => {
+    setError("");
+    setThumbProgress(0);
+    setThumbUploading(true);
+    try {
+      const res = await uploadMedia(file, setThumbProgress);
+      setThumbnailImage(res.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setThumbUploading(false);
+    }
+  };
+
   // ---- image / video block upload ----
   const onPickBlockMedia = async (blockKey: string, file: File) => {
     setError("");
@@ -248,6 +279,7 @@ export function PostEditor({ initial }: { initial?: ApiPost }) {
       excerpt: excerpt.trim(),
       content: cleanBlocks(),
       coverImage: coverImage.trim() ? coverImage.trim() : null,
+      thumbnailImage: thumbnailImage.trim() ? thumbnailImage.trim() : null,
       status,
       tags,
       relatedSlugs,
@@ -331,30 +363,77 @@ export function PostEditor({ initial }: { initial?: ApiPost }) {
             />
           </div>
 
-          <div className="space-y-3">
-            {blocks.map((block, index) => (
-              <BlockCard
-                key={block.key}
-                block={block}
-                isFirst={index === 0}
-                isLast={index === blocks.length - 1}
-                onChange={(patch) => updateBlock(block.key, patch)}
-                onRemove={() => removeBlock(block.key)}
-                onMove={(dir) => moveBlock(block.key, dir)}
-                onMediaUpload={(file) => void onPickBlockMedia(block.key, file)}
-                isMediaUploading={blockUploading === block.key}
-                mediaProgress={blockUploading === block.key ? blockProgress : 0}
-              />
-            ))}
-
-            {blocks.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-border/70 px-4 py-8 text-center text-sm text-muted-foreground">
-                Add your first content block below.
-              </p>
-            ) : null}
-
-            <AddBlockMenu onAdd={addBlock} />
+          {/* Edit / Preview toggle */}
+          <div className="flex w-fit items-center gap-0.5 rounded-lg border border-border/70 bg-card p-0.5">
+            <button
+              type="button"
+              onClick={() => setMode("edit")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                mode === "edit"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Pencil className="h-3 w-3" /> Edit
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("preview")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                mode === "preview"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Eye className="h-3 w-3" /> Preview
+            </button>
           </div>
+
+          {mode === "edit" ? (
+            <div className="space-y-3">
+              <BlockToolbar onAdd={addBlock} />
+              {blocks.map((block, index) => (
+                <BlockCard
+                  key={block.key}
+                  block={block}
+                  isFirst={index === 0}
+                  isLast={index === blocks.length - 1}
+                  onChange={(patch) => updateBlock(block.key, patch)}
+                  onRemove={() => removeBlock(block.key)}
+                  onMove={(dir) => moveBlock(block.key, dir)}
+                  onMediaUpload={(file) => void onPickBlockMedia(block.key, file)}
+                  isMediaUploading={blockUploading === block.key}
+                  mediaProgress={blockUploading === block.key ? blockProgress : 0}
+                />
+              ))}
+              {blocks.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border/70 px-4 py-8 text-center text-sm text-muted-foreground">
+                  Click a block type above to add your first content.
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="min-h-64 space-y-6 rounded-xl border border-border/70 bg-card p-6">
+              {coverImage ? (
+                <img
+                  src={coverImage}
+                  alt="Cover"
+                  className="max-h-64 w-full rounded-lg object-cover"
+                />
+              ) : null}
+              <h1 className="text-3xl font-bold tracking-tight">
+                {title || <span className="text-muted-foreground/60">Untitled post</span>}
+              </h1>
+              {excerpt ? (
+                <p className="leading-relaxed text-muted-foreground">{excerpt}</p>
+              ) : null}
+              {blocks.length > 0 ? (
+                <PostContent blocks={blocks} />
+              ) : (
+                <p className="text-sm text-muted-foreground">No content blocks yet.</p>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Settings sidebar */}
@@ -369,7 +448,94 @@ export function PostEditor({ initial }: { initial?: ApiPost }) {
             />
           </SidebarSection>
 
-          <SidebarSection label="Cover image">
+          <SidebarSection label="Thumbnail — card image">
+            <p className="mb-2 text-xs text-muted-foreground">
+              Square-ish image shown in listing cards. If empty, cover image is used as fallback.
+            </p>
+            <input
+              ref={thumbRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void onPickThumbnail(file);
+                e.target.value = "";
+              }}
+            />
+            {thumbnailImage ? (
+              <div className="relative mb-2 overflow-hidden rounded-lg border border-border/60">
+                <img src={thumbnailImage} alt="Thumbnail" className="h-36 w-full object-cover" />
+                <div className="absolute right-1.5 top-1.5 flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => thumbRef.current?.click()}
+                    disabled={thumbUploading}
+                    title="Replace thumbnail"
+                    className="grid h-7 w-7 place-items-center rounded-md bg-background/80 text-foreground hover:bg-background disabled:opacity-60"
+                  >
+                    {thumbUploading ? <Spinner size="xs" /> : <Upload className="h-3.5 w-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setThumbnailImage("")}
+                    title="Remove thumbnail"
+                    className="grid h-7 w-7 place-items-center rounded-md bg-background/80 text-foreground hover:bg-background"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => thumbRef.current?.click()}
+                onDragOver={(e) => { e.preventDefault(); setThumbDragging(true); }}
+                onDragLeave={() => setThumbDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setThumbDragging(false);
+                  const file = e.dataTransfer.files?.[0];
+                  if (file) void onPickThumbnail(file);
+                }}
+                disabled={thumbUploading}
+                className={`mb-2 flex w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 text-center text-sm transition-colors disabled:cursor-default ${
+                  thumbDragging
+                    ? "border-primary bg-primary/5 text-primary"
+                    : "border-border/70 bg-background/50 text-muted-foreground hover:border-primary/50 hover:bg-secondary/40"
+                }`}
+              >
+                {thumbUploading ? (
+                  <div className="w-full space-y-2">
+                    <div className="flex items-center justify-center gap-2 text-foreground">
+                      <Spinner size="xs" />
+                      <span className="font-medium">
+                        {thumbProgress < 100 ? `Uploading… ${thumbProgress}%` : "Processing…"}
+                      </span>
+                    </div>
+                    <Progress value={thumbProgress} className="h-1.5" />
+                  </div>
+                ) : (
+                  <>
+                    <Upload className="h-5 w-5" />
+                    <span className="font-medium text-foreground">Click or drag to upload</span>
+                    <span className="text-xs">PNG, JPG or WebP · square crop recommended</span>
+                  </>
+                )}
+              </button>
+            )}
+            <input
+              value={thumbnailImage}
+              onChange={(e) => setThumbnailImage(e.target.value)}
+              placeholder="…or paste a thumbnail URL"
+              className="w-full rounded-lg border border-border/70 bg-background px-2.5 py-2 text-sm focus:border-primary focus:outline-none"
+            />
+          </SidebarSection>
+
+          <SidebarSection label="Cover image — post hero">
+            <p className="mb-2 text-xs text-muted-foreground">
+              Wide hero image shown at the top of the full post page.
+            </p>
             <input
               ref={fileRef}
               type="file"
@@ -628,39 +794,19 @@ function SidebarSection({ label, children }: { label: string; children: React.Re
   );
 }
 
-function AddBlockMenu({ onAdd }: { onAdd: (type: BlockType) => void }) {
-  const [open, setOpen] = useState(false);
+function BlockToolbar({ onAdd }: { onAdd: (type: BlockType, level?: number) => void }) {
   return (
-    <div className="rounded-xl border border-dashed border-border/70 p-2">
-      {open ? (
-        <div className="flex flex-wrap gap-1.5">
-          {blockTypes.map((bt) => (
-            <button
-              key={bt.type}
-              onClick={() => {
-                onAdd(bt.type);
-                setOpen(false);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-background px-2.5 py-1.5 text-xs hover:border-primary/40 hover:text-primary"
-            >
-              <bt.icon className="h-3.5 w-3.5" /> {bt.label}
-            </button>
-          ))}
-          <button
-            onClick={() => setOpen(false)}
-            className="ml-auto grid h-7 w-7 place-items-center rounded-lg text-muted-foreground hover:bg-secondary"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      ) : (
+    <div className="flex flex-wrap gap-1.5 rounded-xl border border-border/70 bg-card p-2">
+      {toolbarItems.map((item) => (
         <button
-          onClick={() => setOpen(true)}
-          className="flex w-full items-center justify-center gap-1.5 py-1.5 text-sm text-muted-foreground hover:text-primary"
+          key={item.label}
+          type="button"
+          onClick={() => onAdd(item.type, item.level)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-background px-2.5 py-1.5 text-xs hover:border-primary/40 hover:bg-secondary/40 hover:text-primary"
         >
-          <Plus className="h-4 w-4" /> Add block
+          <item.icon className="h-3.5 w-3.5" /> {item.label}
         </button>
-      )}
+      ))}
     </div>
   );
 }

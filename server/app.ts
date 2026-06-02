@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { compress } from "hono/compress";
 import { env } from "./env";
 import type { AppEnv } from "./auth";
 import { postsRouter } from "./routes/posts";
@@ -15,6 +16,19 @@ const isProd = process.env.NODE_ENV === "production";
 const localhostOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export const app = new Hono<AppEnv>();
+
+// Gzip/Brotli compression for all responses.
+app.use("*", compress());
+
+// Security headers on every response.
+app.use("*", async (c, next) => {
+  await next();
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("X-Frame-Options", "DENY");
+  c.header("X-XSS-Protection", "1; mode=block");
+  c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+});
 
 app.use(
   "*",

@@ -75,6 +75,7 @@ export interface PostInput {
   excerpt: string;
   content: ApiBlock[];
   coverImage?: string | null;
+  thumbnailImage?: string | null;
   status?: "DRAFT" | "PUBLISHED";
   tags?: string[];
   relatedSlugs?: string[];

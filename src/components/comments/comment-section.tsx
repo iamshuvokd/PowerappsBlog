@@ -40,14 +40,13 @@ export function CommentSection({ slug }: { slug: string }) {
   const [replyTo, setReplyTo] = useState<{ id: number; name: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  // Remember the commenter so replies / future comments don't re-ask name + email.
+  // Reset form on slug change; pre-fill name/email from localStorage if known.
   useEffect(() => {
     const name = localStorage.getItem("pab_commenter_name") ?? "";
     const email = localStorage.getItem("pab_commenter_email") ?? "";
-    if (name || email) {
-      setForm((f) => ({ ...f, authorName: name, authorEmail: email }));
-    }
-  }, []);
+    setForm({ authorName: name, authorEmail: email, body: "", website: "" });
+    setReplyTo(null);
+  }, [slug]);
 
   const mutation = useMutation({
     mutationFn: () =>

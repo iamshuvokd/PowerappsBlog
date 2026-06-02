@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { blockSchema, createPostSchema, listPostsQuerySchema, loginSchema } from "./validation";
+import {
+  blockSchema,
+  createCommentSchema,
+  createPostSchema,
+  listPostsQuerySchema,
+  loginSchema,
+} from "./validation";
 
 describe("createPostSchema", () => {
   it("accepts a valid post", () => {
@@ -61,5 +67,49 @@ describe("blockSchema", () => {
   it("validates heading level (2 or 3 only)", () => {
     expect(blockSchema.safeParse({ type: "heading", level: 4, text: "x" }).success).toBe(false);
     expect(blockSchema.safeParse({ type: "heading", level: 2, text: "x" }).success).toBe(true);
+  });
+});
+
+describe("createCommentSchema", () => {
+  const valid = {
+    authorName: "Alice",
+    authorEmail: "alice@example.com",
+    body: "Great post!",
+  };
+
+  it("accepts a valid comment", () => {
+    expect(createCommentSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it("rejects empty authorName", () => {
+    expect(createCommentSchema.safeParse({ ...valid, authorName: "" }).success).toBe(false);
+  });
+
+  it("rejects invalid email", () => {
+    expect(createCommentSchema.safeParse({ ...valid, authorEmail: "not-an-email" }).success).toBe(
+      false,
+    );
+  });
+
+  it("rejects empty body", () => {
+    expect(createCommentSchema.safeParse({ ...valid, body: "" }).success).toBe(false);
+  });
+
+  it("rejects body over 3000 characters", () => {
+    expect(
+      createCommentSchema.safeParse({ ...valid, body: "x".repeat(3001) }).success,
+    ).toBe(false);
+  });
+
+  it("accepts an optional parentId", () => {
+    const result = createCommentSchema.safeParse({ ...valid, parentId: 42 });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.parentId).toBe(42);
+  });
+
+  it("honeypot field is accepted (server ignores the comment silently)", () => {
+    const result = createCommentSchema.safeParse({ ...valid, website: "https://spam.com" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.website).toBe("https://spam.com");
   });
 });

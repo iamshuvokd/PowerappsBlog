@@ -15,6 +15,7 @@ import {
   updatePostSchema,
   type Content,
 } from "../validation";
+import { bufferViewCount } from "../lib/view-count-buffer";
 
 export const postsRouter = new Hono<AppEnv>();
 
@@ -42,6 +43,7 @@ postsRouter.get("/", async (c) => {
     }),
   ]);
 
+  c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
   return c.json({
     posts: posts.map(serializePost),
     total,
@@ -59,11 +61,9 @@ postsRouter.get("/:slug", async (c) => {
     return c.json({ error: "Not found" }, 404);
   }
 
-  await prisma.post.update({
-    where: { id: post.id },
-    data: { viewCount: { increment: 1 } },
-  });
-
+  // Buffer the view count — DB write happens in the background every 30 s.
+  bufferViewCount(post.id);
+  c.header("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
   return c.json({ post: serializePost({ ...post, viewCount: post.viewCount + 1 }) });
 });
 
@@ -94,6 +94,7 @@ postsRouter.post("/", requireAdmin, async (c) => {
       excerpt: input.excerpt,
       content: content as unknown as Prisma.InputJsonValue,
       coverImage: input.coverImage ?? null,
+      thumbnailImage: input.thumbnailImage ?? null,
       relatedSlugs: (input.relatedSlugs ?? []) as unknown as Prisma.InputJsonValue,
       status,
       publishedAt,
@@ -131,6 +132,7 @@ postsRouter.put("/:id", requireAdmin, async (c) => {
     data.readTime = calculateReadTime(input.content as Content);
   }
   if (input.coverImage !== undefined) data.coverImage = input.coverImage;
+  if (input.thumbnailImage !== undefined) data.thumbnailImage = input.thumbnailImage;
   if (input.relatedSlugs !== undefined) {
     data.relatedSlugs = input.relatedSlugs as unknown as Prisma.InputJsonValue;
   }

@@ -17,6 +17,7 @@ export function serializePost(post: PostWithRelations) {
     excerpt: post.excerpt,
     content: post.content,
     coverImage: post.coverImage,
+    thumbnailImage: post.thumbnailImage,
     relatedSlugs: Array.isArray(post.relatedSlugs) ? (post.relatedSlugs as string[]) : [],
     status: post.status,
     publishedAt: post.publishedAt,

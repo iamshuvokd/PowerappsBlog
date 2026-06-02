@@ -4,6 +4,27 @@ import { prisma } from "../db";
 import { requireAdmin, type AppEnv } from "../auth";
 import { getCloudinary, isCloudinaryConfigured } from "../lib/cloudinary";
 
+/** Returns true if the buffer's magic bytes match a known safe media type. */
+function isAllowedMediaType(buf: Buffer): boolean {
+  if (buf.length < 12) return false;
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true;
+  // GIF: 47 49 46 38
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return true;
+  // WebP: RIFF....WEBP
+  if (
+    buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+    buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
+  ) return true;
+  // MP4/MOV: ftyp at offset 4
+  if (buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70) return true;
+  // WebM/MKV: 1A 45 DF A3
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return true;
+  return false;
+}
+
 // POST /api/upload — upload an image/video to Cloudinary (admin)
 export const uploadRouter = new Hono<AppEnv>();
 
@@ -22,6 +43,15 @@ uploadRouter.post("/", requireAdmin, async (c) => {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
+
+  // Server-side magic-byte check — reject files that don't match allowed media
+  // types regardless of what the client claims in Content-Type.
+  if (!isAllowedMediaType(buffer)) {
+    return c.json(
+      { error: "Unsupported file type. Allowed: JPEG, PNG, GIF, WebP, MP4, MOV, WebM." },
+      415,
+    );
+  }
 
   // Stream the buffer to Cloudinary instead of building a base64 data URI.
   // This avoids the 100MB data-URI limit and the ~33% base64 memory overhead,

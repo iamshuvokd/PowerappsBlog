@@ -47,6 +47,7 @@ export const createPostSchema = z.object({
   excerpt: z.string().min(1).max(500),
   content: contentSchema,
   coverImage: z.string().url().nullable().optional(),
+  thumbnailImage: z.string().url().nullable().optional(),
   status: z.enum(["DRAFT", "PUBLISHED"]).optional(),
   tags: z.array(z.string().min(1)).optional(), // tag names
   relatedSlugs: z.array(z.string().min(1)).max(12).optional(), // manual related posts
@@ -81,8 +82,8 @@ export const createCommentSchema = z.object({
   authorEmail: z.string().email().max(160),
   body: z.string().min(1).max(3000),
   parentId: z.coerce.number().int().positive().optional(),
-  // Honeypot: real users never see this field, so it must stay empty.
-  website: z.string().max(0).optional(),
+  // Honeypot: hidden from real users. Route handler silently accepts if filled.
+  website: z.string().optional(),
 });
 
 export const adminReplySchema = z.object({
@@ -119,6 +120,6 @@ export const updateAccountSchema = z
 // ---- Newsletter subscribers ----
 export const subscribeSchema = z.object({
   email: z.string().email().max(160),
-  // Honeypot: real users never fill this.
-  website: z.string().max(0).optional(),
+  // Honeypot: hidden from real users. Route handler silently accepts if filled.
+  website: z.string().optional(),
 });

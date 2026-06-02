@@ -31,6 +31,7 @@ export interface ApiPost {
   excerpt: string;
   content: ApiBlock[];
   coverImage: string | null;
+  thumbnailImage: string | null;
   relatedSlugs: string[];
   status: "DRAFT" | "PUBLISHED";
   publishedAt: string | null;

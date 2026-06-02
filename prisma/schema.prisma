@@ -18,7 +18,8 @@ model Post {
   slug        String       @unique
   excerpt     String       @db.Text
   content     Json // block-based JSON content
-  coverImage  String?
+  coverImage     String? // hero image shown at the top of the full post
+  thumbnailImage String? // square-ish image used in listing cards
   relatedSlugs Json? // optional manual related-post slugs (string[])
   status      PostStatus   @default(DRAFT)
   publishedAt DateTime?

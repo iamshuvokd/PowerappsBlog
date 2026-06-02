@@ -30,5 +30,6 @@ export function toArticle(post: ApiPost): Article {
     keywords: post.tags.map((tag) => tag.name),
     tags: post.tags.map((tag) => tag.name),
     coverImage: post.coverImage,
+    thumbnailImage: post.thumbnailImage,
   };
 }

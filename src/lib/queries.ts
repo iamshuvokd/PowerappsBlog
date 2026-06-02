@@ -2,8 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchAuthor, fetchPosts, fetchTags } from "@/lib/api";
 import { toArticle } from "@/lib/adapters";
 
-// All published articles, adapted to the card shape. Client-side search/filter
-// is then applied by the existing components (preserves current UX).
+// staleTime: how long cached data is considered fresh (no background refetch).
+// gcTime:    how long inactive data stays in the cache before being garbage-collected.
+// Articles change infrequently; keeping them in cache for 10 min means fast
+// back-navigation and near-instant category/search switching.
+
 export function useArticles() {
   return useQuery({
     queryKey: ["articles"],
@@ -11,7 +14,8 @@ export function useArticles() {
       const data = await fetchPosts({ pageSize: 100 });
       return data.posts.map(toArticle);
     },
-    staleTime: 60_000,
+    staleTime: 2 * 60_000,   // 2 min — refetch in background if older
+    gcTime: 10 * 60_000,     // 10 min — keep in memory for fast navigation
   });
 }
 
@@ -19,7 +23,8 @@ export function useTags() {
   return useQuery({
     queryKey: ["tags"],
     queryFn: async () => (await fetchTags()).tags,
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
   });
 }
 
@@ -27,6 +32,7 @@ export function useAuthor() {
   return useQuery({
     queryKey: ["author"],
     queryFn: async () => (await fetchAuthor()).author,
-    staleTime: 300_000,
+    staleTime: 10 * 60_000,
+    gcTime: 60 * 60_000,
   });
 }

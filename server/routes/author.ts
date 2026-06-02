@@ -12,5 +12,6 @@ authorRouter.get("/", async (c) => {
     orderBy: { id: "asc" },
     select: { name: true, title: true, bio: true, avatar: true },
   });
+  c.header("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
   return c.json({ author });
 });

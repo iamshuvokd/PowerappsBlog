@@ -10,6 +10,7 @@ function makePost(overrides: Partial<ApiPost> = {}): ApiPost {
     excerpt: "e",
     content: [],
     coverImage: null,
+    thumbnailImage: null,
     relatedSlugs: [],
     status: "PUBLISHED",
     publishedAt: "2026-05-18T12:00:00.000Z",

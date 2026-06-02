@@ -13,6 +13,7 @@ tagsRouter.get("/", async (c) => {
     include: { _count: { select: { posts: true } } },
   });
 
+  c.header("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
   return c.json({
     tags: tags.map((t) => ({
       id: t.id,

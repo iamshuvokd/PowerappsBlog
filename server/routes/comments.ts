@@ -5,6 +5,7 @@ import { requireAdmin, type AppEnv } from "../auth";
 import { serializeAdminComment, serializePublicComment } from "../lib/comment-service";
 import { sendCommentNotification } from "../lib/mailer";
 import { adminReplySchema, createCommentSchema, updateCommentStatusSchema } from "../validation";
+import { rateLimiter, clientIp } from "../lib/rate-limiter";
 
 // Public comment endpoints, mounted at /api/posts/:slug/comments.
 // Hono exposes the parent ":slug" param to this nested router.
@@ -29,8 +30,11 @@ publicCommentsRouter.get("/", async (c) => {
   return c.json({ comments: comments.map(serializePublicComment) });
 });
 
+// 5 comment submissions per IP per 10 minutes.
+const commentLimiter = rateLimiter(5, 10 * 60_000, (c) => `comment:${clientIp(c)}`);
+
 // POST /api/posts/:slug/comments — submit a comment (held for moderation)
-publicCommentsRouter.post("/", async (c) => {
+publicCommentsRouter.post("/", commentLimiter, async (c) => {
   const slug = c.req.param("slug");
   const body = await c.req.json().catch(() => null);
   const parsed = createCommentSchema.safeParse(body);

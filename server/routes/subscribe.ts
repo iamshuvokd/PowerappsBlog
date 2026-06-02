@@ -3,11 +3,15 @@ import { prisma } from "../db";
 import { requireAdmin, type AppEnv } from "../auth";
 import { sendWelcomeEmail } from "../lib/mailer";
 import { subscribeSchema } from "../validation";
+import { rateLimiter, clientIp } from "../lib/rate-limiter";
 
 // POST /api/subscribe — public newsletter sign-up
 export const subscribeRouter = new Hono<AppEnv>();
 
-subscribeRouter.post("/", async (c) => {
+// 3 subscribe attempts per IP per hour.
+const subscribeLimiter = rateLimiter(3, 60 * 60_000, (c) => `subscribe:${clientIp(c)}`);
+
+subscribeRouter.post("/", subscribeLimiter, async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = subscribeSchema.safeParse(body);
   if (!parsed.success) {
